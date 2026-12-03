@@ -1,5 +1,5 @@
 // FK Profit Tracker service worker — NETWORK FIRST (hamesha nayi file laata hai)
-const CACHE='fk-v3';
+const CACHE='fk-v4';
 self.addEventListener('install', e=>{ self.skipWaiting(); });
 self.addEventListener('activate', e=>{
   e.waitUntil(

@@ -318,7 +318,7 @@
   <div class="brand">
     <div class="ball"></div>
     <div>
-      <h1>FK Profit Tracker <span style="font-size:.6rem;background:var(--seam);padding:2px 6px;border-radius:6px;vertical-align:middle">v39</span></h1>
+      <h1>FK Profit Tracker <span style="font-size:.6rem;background:var(--seam);padding:2px 6px;border-radius:6px;vertical-align:middle">v40</span></h1>
       <div class="sub">M/s Nav Durga Sports · DASH X</div>
     </div>
     <button class="sync-btn" id="lockBtn" style="display:none;margin-left:auto;margin-right:6px" onclick="toggleLock()">🔒 Locked</button>
@@ -436,7 +436,7 @@
   <section class="page" id="pg-label">
     <div class="card">
       <h2>🏷️ Label Tally — PDF se hisab</h2>
-      <p class="hint">Flipkart / Meesho ka label PDF chuno. Saare order padh ke hisab ban jayega. Koi API / key nahi lagti.</p>
+      <p class="hint">Flipkart / Meesho / Amazon ka label PDF chuno. Saare order padh ke hisab ban jayega. Koi API / key nahi lagti.</p>
       <label>Date (kis din ka hisab)</label>
       <input id="lblDate" type="date">
       <button class="scan-btn" style="margin-top:12px" onclick="document.getElementById('lblFile').click()">📄 Label PDF chuno (ek ya zyada)</button>
@@ -450,8 +450,8 @@
   <section class="page" id="pg-set">
     <div class="card" style="background:var(--ink);border-color:var(--ink)">
       <h2 style="color:#fff">📌 App Version</h2>
-      <p style="color:#7ee2ae;font-size:1.6rem;font-weight:900;margin:6px 0">v39 · Naya design (mobile + laptop)</p>
-      <p class="hint" style="color:#9aa3ad">Agar yahan <b style="color:#7ee2ae">v39</b> dikh raha hai to ye NAYI app hai ✅<br>Ab app KHUD dekhti hai — nayi aane pe hara button dikha degi, ek tap me aa jayegi.<br>Purani me ye box hoga hi nahi.</p>
+      <p style="color:#7ee2ae;font-size:1.6rem;font-weight:900;margin:6px 0">v40 · Amazon PDF + scan theek</p>
+      <p class="hint" style="color:#9aa3ad">Agar yahan <b style="color:#7ee2ae">v40</b> dikh raha hai to ye NAYI app hai ✅<br>Ab app KHUD dekhti hai — nayi aane pe hara button dikha degi, ek tap me aa jayegi.<br>Purani me ye box hoga hi nahi.</p>
       <button class="btn" style="background:rgba(255,255,255,.15);color:#fff;margin-top:10px" onclick="forceUpdate()">🔄 Nayi app laao (cache saaf karo)</button>
     </div>
     <div class="card">
@@ -963,6 +963,7 @@ function numOf(s){ const n = parseFloat(String(s == null ? '' : s).replace(/,/g,
 
 function labelPlatform(t){
   if(/SKU\s+Size\s+Qty\s+Color/i.test(t) || /meesho/i.test(t)) return 'Meesho';
+  if(/amazon/i.test(t) && /\b\d{3}-\d{7}-\d{7}\b/.test(t)) return 'Amazon';   // Amazon order: 402-6079589-4103525
   if(/flipkart|e-?kart|\bOD\d{14,}/i.test(t)) return 'Flipkart';
   if(/amazon/i.test(t)) return 'Amazon';
   return 'Label';
@@ -1032,6 +1033,40 @@ function labelTotal(seg){
   while((m = re.exec(seg))){ const v = numOf(m[1]); if(v >= 5 && v < 100000) best = v; }
   return best;
 }
+// Amazon invoice: "Description ... Total Amount" header ke neeche item, phir "TOTAL: ₹tax ₹total"
+// item line: "₹257.14 2 ₹514.28 5% IGST ₹25.72 ₹540.00"  (unit price, QTY, net ...)
+// ASIN line: "B0H4QG8FKG ( Balls 06 )"  — bracket me seller SKU
+function amazonItem(seg){
+  const h = seg.search(/Price\s+Amount\s+Rate\s+Type\s+Amount\s+Amount/i);
+  if(h < 0) return {name: '', qty: 1};
+  let body = seg.slice(h).replace(/^[^\n]*\n?/, '');
+  body = body.split(/^\s*TOTAL\s*:/mi)[0];
+  const lines = body.split('\n').map(l => l.trim()).filter(Boolean);
+  let qty = 0, sku = '', desc = [], items = 0;
+  for(const l of lines){
+    const pm = l.match(/^₹\s*[\d,]+(?:\.\d+)?\s+(\d{1,3})\s+₹/);     // product ki price line
+    if(pm){ qty += parseInt(pm[1]); continue; }
+    if(/^₹/.test(l) || /^HSN\s*:/i.test(l) || /Shipping\s*Charges/i.test(l)) continue;
+    const am = l.match(/\bB0[A-Z0-9]{8}\b\s*(?:\(\s*([^)]+?)\s*\))?/);  // ASIN ( SKU )
+    if(am){ if(!sku && am[1]) sku = am[1]; continue; }
+    const st = l.match(/^(\d{1,2})\s+(\S.*)$/);                   // "1 DASHX ..." = naya item
+    if(st){ items++; if(items === 1) desc.push(st[2]); continue; }
+    if(items <= 1) desc.push(l);
+  }
+  let title = cleanTxt(desc.join(' ')).split(/\s*[,|]\s*/)[0].slice(0, 60).trim();
+  let name = title + (sku ? ' (' + cleanTxt(sku) + ')' : '');
+  if(items > 1) name += ' + ' + (items - 1) + ' aur';
+  return {name: name.trim(), qty: Math.max(1, qty || 1)};
+}
+function amazonTotal(seg){
+  let m = seg.match(/^\s*TOTAL\s*:\s*(.+)$/mi);
+  if(m){
+    const nums = m[1].match(/\d[\d,]*(?:\.\d{1,2})?/g) || [];
+    if(nums.length){ const v = numOf(nums[nums.length - 1]); if(v > 0) return v; }
+  }
+  m = seg.match(/Invoice\s*Value\s*:?\s*(?:₹|Rs\.?)?\s*([\d,]+(?:\.\d{1,2})?)/i);
+  return m ? numOf(m[1]) : 0;
+}
 // kisi aur format ke liye halka andaaza
 function genericItem(seg){
   let raw = '';
@@ -1051,6 +1086,7 @@ function parseLabelPages(pages, fileName){
   const byId = {};
   pages.forEach(t => {
     t = t || '';
+    if(t.trim().length < 20) return;                     // khali / sirf photo wala page (jaise Amazon ka shipping label) — chhod do
     const ids = labelIds(t);
     if(!ids.length){ skipped++; return; }
     const plat = labelPlatform(t);
@@ -1060,6 +1096,7 @@ function parseLabelPages(pages, fileName){
       const seg = ids.length === 1 ? t : t.slice(start, end);
       let nq, total;
       if(plat === 'Meesho'){ nq = meeshoItem(seg); total = meeshoTotal(seg); }
+      else if(plat === 'Amazon'){ nq = amazonItem(seg); total = amazonTotal(seg); }
       else { nq = flipkartItem(seg); total = labelTotal(seg); }
       if(!nq.name){ nq = genericItem(seg); if(!total) total = labelTotal(seg); }
       const rawKey = prodKey(nq.name);
@@ -1203,7 +1240,7 @@ async function lblFiles(files){
     info.textContent = '⏳ Padh raha hoon ' + (f + 1) + '/' + files.length + ' — ' + file.name;
     try{
       const pages = await pdfPages(file);
-      if(!pages.some(t => (t || '').trim().length > 20)){ empty++; notes.push(file.name + ': text nahi mila (photo wali PDF)'); continue; }
+      if(!pages.some(t => (t || '').trim().length > 20)){ empty++; notes.push(file.name + ': text nahi mila (photo wali PDF)' + (/^\d{12,20}\.pdf$/i.test(file.name) ? ' — Amazon me "Print invoice + label" wali PDF chuno' : '')); continue; }
       const res = parseLabelPages(pages, file.name);
       skipped += res.skipped;
       res.rows.forEach(r => { if(!have[r.id]){ have[r.id] = true; r.inc = !findDup(r.id); lblRows.push(r); added++; } });
@@ -1252,7 +1289,7 @@ async function lblAddAll(){
 }
 
 /* ================= auto update check ================= */
-const APP_VERSION = 39;   // har nayi file me ye badhta hai
+const APP_VERSION = 40;   // har nayi file me ye badhta hai
 async function checkForUpdate(){
   try{
     // apni hi file dobara laao (cache se nahi, taaza)
@@ -1903,7 +1940,14 @@ function okOrderId(x){
   const v = (x||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
   if(!v) return false;
   if(v.startsWith('OD')) return v.length >= 16;      // Flipkart OD + lambe ank
-  return /^[0-9-]{10,}$/.test(v);                    // Amazon jaisa lamba number
+  return /^[0-9]{15,}$/.test(v);                     // Amazon (17 ank) / Meesho — 12 ank wala AWB nahi chalega
+}
+// Amazon ka order ID hamesha 3-7-7 likho, taaki PDF wali aur camera wali entry ka DOUBLE pakda jaye
+function fixOrderId(x){
+  const s = String(x || '').trim();
+  const d = s.replace(/[^0-9]/g, '');
+  if(d.length === 17 && /^[\d\s\-–—]+$/.test(s)) return d.slice(0,3) + '-' + d.slice(3,10) + '-' + d.slice(10);
+  return s;
 }
 function goodRead(d){
   if(!d) return false;
@@ -1939,13 +1983,13 @@ STEP 1 - Orient: The photo may be rotated 90/180/270 degrees or crumpled. Mental
 
 STEP 2 - Find these fields. Read SLOWLY, character by character:
 
-order_id: Labelled "Order Id" / "Order ID" near the TOP LEFT. It is a LONG number, usually 18-22 characters, often starting with OD (e.g. OD438002307714368310) or all digits. Do NOT confuse it with "Invoice No" (which is short, like LWAEJHS2270000275). Do NOT reverse or shuffle digits. If it starts with OD, keep the OD. Read each digit left to right exactly as printed.
+order_id: Labelled "Order Id" / "Order ID" / "Order Number". Flipkart: a LONG id starting with OD (e.g. OD438002307714368310). Amazon: always 3-7-7 digits with dashes (e.g. 402-6079589-4103525) — return it in exactly that 3-7-7 format. Do NOT confuse it with "Invoice No" / "Invoice Number" (short, like LWAEJHS2270000275 or IN-155), "Invoice Details" (like UP-908445713-2627), or the AWB / tracking number under the barcode (like AWB 375876668792). Do NOT reverse or shuffle digits. If it starts with OD, keep the OD. Read each digit left to right exactly as printed.
 
 product: The item name from the Product/Description column, e.g. "DashX DASH X RED BALL Cricket Tennis Ball Standard". Give a SHORT clean name (max 6 words). Do not include HSN, IGST, CESS or IMEI text.
 
-qty: From the Qty column. Usually 1.
+qty: From the Qty column. Usually 1. On an Amazon invoice the row reads "Unit Price, Qty, Net Amount..." e.g. "₹257.14 2 ₹514.28" means qty 2.
 
-total_price: The FINAL amount the customer paid. Look for "TOTAL PRICE" at the bottom (e.g. TOTAL PRICE: 127.00) or the Total column of the product row. This is the LARGEST money figure, NOT the taxable value, NOT the IGST amount, NOT the discount. If TOTAL PRICE says 127.00 the answer is 127.
+total_price: The FINAL amount the customer paid. Look for "TOTAL PRICE" at the bottom (e.g. TOTAL PRICE: 127.00) or the Total column of the product row. This is the LARGEST money figure, NOT the taxable value, NOT the IGST amount, NOT the discount. If TOTAL PRICE says 127.00 the answer is 127. Amazon invoice: use the LAST figure on the "TOTAL:" row (e.g. "TOTAL: ₹25.72 ₹540.00" → 540) or "Invoice Value". An Amazon SHIPPING LABEL (barcode, "Ship To", SUR/COD box, "Sold on: www.amazon.in") has NO price — use null, never the weight, AWB, PIN code or box number. On such a label the product is the ITEM TYPE column (e.g. RECREATION_BALL).
 
 Handwriting: A date or order id may be HANDWRITTEN in pen anywhere (margins, corners, back). Read handwriting too and prefer it if it clearly overrides the printed one.
 
@@ -2237,7 +2281,7 @@ function showReview(d){
     retEntryMode = false; formMode(false);
     $('reviewCard').style.display = 'block';
     $('reviewTitle').textContent = 'Entry check karo';
-    $('fOrder').value = d.order_id || '';                     // ID na mile to khali — koi rukawat nahi
+    $('fOrder').value = fixOrderId(d.order_id);               // ID na mile to khali — koi rukawat nahi
     $('fDate').value = safeDate(d.invoice_date);              // date na mile/galat ho to AAJ ki
     $('fProduct').value = d.product || '';
     $('fQty').value = (parseInt(d.qty) > 0 ? parseInt(d.qty) : 1);
