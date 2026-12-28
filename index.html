@@ -318,7 +318,7 @@
   <div class="brand">
     <div class="ball"></div>
     <div>
-      <h1>FK Profit Tracker <span style="font-size:.6rem;background:var(--seam);padding:2px 6px;border-radius:6px;vertical-align:middle">v40</span></h1>
+      <h1>FK Profit Tracker <span style="font-size:.6rem;background:var(--seam);padding:2px 6px;border-radius:6px;vertical-align:middle">v41</span></h1>
       <div class="sub">M/s Nav Durga Sports · DASH X</div>
     </div>
     <button class="sync-btn" id="lockBtn" style="display:none;margin-left:auto;margin-right:6px" onclick="toggleLock()">🔒 Locked</button>
@@ -450,15 +450,20 @@
   <section class="page" id="pg-set">
     <div class="card" style="background:var(--ink);border-color:var(--ink)">
       <h2 style="color:#fff">📌 App Version</h2>
-      <p style="color:#7ee2ae;font-size:1.6rem;font-weight:900;margin:6px 0">v40 · Amazon PDF + scan theek</p>
-      <p class="hint" style="color:#9aa3ad">Agar yahan <b style="color:#7ee2ae">v40</b> dikh raha hai to ye NAYI app hai ✅<br>Ab app KHUD dekhti hai — nayi aane pe hara button dikha degi, ek tap me aa jayegi.<br>Purani me ye box hoga hi nahi.</p>
+      <p style="color:#7ee2ae;font-size:1.6rem;font-weight:900;margin:6px 0">v41 · Private sync code</p>
+      <p class="hint" style="color:#9aa3ad">Agar yahan <b style="color:#7ee2ae">v41</b> dikh raha hai to ye NAYI app hai ✅<br>Ab app KHUD dekhti hai — nayi aane pe hara button dikha degi, ek tap me aa jayegi.<br>Purani me ye box hoga hi nahi.</p>
       <button class="btn" style="background:rgba(255,255,255,.15);color:#fff;margin-top:10px" onclick="forceUpdate()">🔄 Nayi app laao (cache saaf karo)</button>
     </div>
     <div class="card">
-      <h2>🔄 Partner Sync (2 phone, ek hisab)</h2>
-      <p class="hint"><b>✅ Sync pehle se chalu hai — kuch daalne ki zaroorat nahi!</b> Ye app aur partner ka app khud jud jate hain, entries dono me live aati hain. Neeche ke khane sirf tab chhedo jab Claude bole. Bas Gemini key (neeche) daal do aur scan shuru karo.</p>
-      <input id="sFbUrl" type="hidden"><input id="sFbCode" type="hidden">
-      <p class="hint" id="fbStatus" style="margin-top:8px">✅ Sync fixed hai — laptop, mobile, partner sab ek hi hisab me. Kuch badalna nahi.</p>
+      <h2>🔄 Partner Sync (sab device, ek hisab)</h2>
+      <p class="hint" id="fbStatus"></p>
+      <button class="btn" id="fbNewBtn" onclick="makePrivateCode()">🔐 Naya private code banao</button>
+      <button class="btn" id="fbShowBtn" style="display:none" onclick="showPrivateCode()">📋 Private code dikhao aur copy karo</button>
+      <input id="fbCodeOut" readonly aria-label="Private code" style="display:none;margin-top:10px">
+      <label for="sFbCode">Doosre device ka private code yahan daalo</label>
+      <input id="sFbCode" type="password" autocomplete="off" placeholder="Private code paste karo">
+      <button class="btn" onclick="saveFb()">🔗 Is device ko jodo</button>
+      <p class="hint">Code sirf apne aadmi ko do. Jiske paas code hai wo poora hisab dekh aur badal sakta hai.</p>
     </div>
     <div class="card">
       <h2>🤖 Scan engine (kaun bill padhega)</h2>
@@ -634,14 +639,10 @@ function loadAll(){
   try{ const s = localStorage.getItem('fpt:settings'); if(s) settings = JSON.parse(s); }catch(e){}
   apiKey = localStorage.getItem('fpt:key') || '';
   claudeKey = localStorage.getItem('fpt:ckey') || '';
-  // sab device ek hi hisab: URL + shop code hamesha fixed (purana galat code ho to entries main hisab me chadh jaati hain)
-  fbUrl = FB_DEFAULT_URL; fbCode = FB_DEFAULT_CODE;
-  const oldCode = localStorage.getItem('fpt:fbcode');
-  if(oldCode && oldCode !== FB_DEFAULT_CODE){
-    try{ const p = JSON.parse(localStorage.getItem('fpt:pending') || '[]'); JSON.parse(localStorage.getItem('fpt:entries') || '[]').forEach(e => { if(e && e.id && p.indexOf(String(e.id)) < 0) p.push(String(e.id)); }); localStorage.setItem('fpt:pending', JSON.stringify(p)); }catch(e){}
-  }
-  localStorage.setItem('fpt:fburl', FB_DEFAULT_URL); localStorage.setItem('fpt:fbcode', FB_DEFAULT_CODE);
-  if($('sFbUrl')) $('sFbUrl').value = fbUrl;
+  // shop code isi device me saved hai (pehli baar Settings me daalna hota hai)
+  fbUrl = FB_DEFAULT_URL; fbCode = localStorage.getItem('fpt:fbcode') || '';
+  localStorage.setItem('fpt:fburl', FB_DEFAULT_URL);
+  paintSync();
   tgTok  = localStorage.getItem('fpt:tgtok')  || '';
   tgChat = localStorage.getItem('fpt:tgchat') || TG_DEFAULT_CHAT;
   tgChat2 = localStorage.getItem('fpt:tgchat2');
@@ -1289,7 +1290,7 @@ async function lblAddAll(){
 }
 
 /* ================= auto update check ================= */
-const APP_VERSION = 40;   // har nayi file me ye badhta hai
+const APP_VERSION = 41;   // har nayi file me ye badhta hai
 async function checkForUpdate(){
   try{
     // apni hi file dobara laao (cache se nahi, taaza)
@@ -1320,10 +1321,9 @@ async function forceUpdate(){
 }
 
 /* ================= Firebase sync ================= */
-// Built-in sync — dono phone khud jud jate hain, kuch daalna nahi padta.
+// Shop code is file me kabhi nahi likhna (repo public hai). Wo sirf har device ke localStorage me rehta hai.
 const FB_DEFAULT_URL  = 'https://fk-tracker-default-rtdb.firebaseio.com';
-const FB_DEFAULT_CODE = 'navdurga2627';
-let fbUrl = FB_DEFAULT_URL, fbCode = FB_DEFAULT_CODE;
+let fbUrl = FB_DEFAULT_URL, fbCode = '';
 function fbBase(){
   if(!fbUrl || !fbCode) return null;
   return fbUrl.replace(/\/+$/,'') + '/shops/' + encodeURIComponent(fbCode);
@@ -1500,34 +1500,85 @@ async function pushEverything(){
   for(const e of entries){ await pushEntry(e); }
   await pushMeta();
 }
-async function saveFb(){
-  fbUrl = FB_DEFAULT_URL; fbCode = FB_DEFAULT_CODE;      // hamesha fixed
-  localStorage.setItem('fpt:fburl', fbUrl);
-  localStorage.setItem('fpt:fbcode', fbCode);
-  $('sFbCode').value = '';
-  if(fbCode) $('sFbCode').placeholder = '•••••••• (code saved hai — badalna ho to naya likho)';
-  if(!fbBase()){
-    $('fbStatus').textContent = 'Sync band hai — sirf is phone me data save hoga.';
-    setDot('','Sync'); return;
-  }
-  $('fbStatus').textContent = '⏳ Test chal raha hai...';
-  const ok = await fbPut('/ping', {t: Date.now()});
-  if(ok){
-    $('fbStatus').textContent = '✅ Sync chalu! Ab dusre phone me bhi same URL + code daalo, sab entries milti rahengi.';
-    await pushEverything();
+const PRIVATE_LEN = 28;
+function isPrivateCode(c){ return new RegExp('^[a-z2-9]{' + PRIVATE_LEN + '}$').test(c || ''); }
+function newPrivateCode(){
+  const abc = 'abcdefghijkmnpqrstuvwxyz23456789';               // 32 akshar, l aur o nahi (padhne me galti na ho)
+  return Array.from(crypto.getRandomValues(new Uint8Array(PRIVATE_LEN)), x => abc[x % 32]).join('');
+}
+function shopUrl(code){ return fbUrl.replace(/\/+$/,'') + '/shops/' + encodeURIComponent(code); }
+function paintSync(){
+  if(!$('fbStatus')) return;
+  const priv = isPrivateCode(fbCode);
+  $('fbStatus').innerHTML = !fbCode ? '❌ <b>Sync band hai.</b> Neeche private code daalo. Tab tak data sirf isi device me hai.'
+    : priv ? '✅ <b>Sync private hai.</b> Ye device juda hua hai.'
+    : '⚠️ <b>Sync purane khule code par hai.</b> Ek device par naya code banao, phir wahi baaki device par daalo.';
+  $('fbNewBtn').style.display  = fbCode && !priv ? '' : 'none';
+  $('fbShowBtn').style.display = priv ? '' : 'none';
+  if(!priv) $('fbCodeOut').style.display = 'none';
+  if(!fbCode) setDot('err','Code daalo');
+}
+function useCode(code){
+  fbCode = code;
+  localStorage.setItem('fpt:fbcode', code);
+  // is device ki har entry nayi jagah bhi pahunche; jo wahan delete ho chuki hai wo pullCore khud chhod dega
+  const p = getPending(); entries.forEach(e => { if(p.indexOf(String(e.id)) < 0) p.push(String(e.id)); }); setPending(p);
+  paintSync();
+}
+// Poora purana hisab (backup samet) naye private code par copy karta hai. Purana data mitata nahi.
+let moving = false;
+async function makePrivateCode(){
+  if(moving || !fbCode || isPrivateCode(fbCode)) return;
+  if(!askPin('Naya private code banana hai')) return;
+  if(!confirm('Naya private code banega aur poora hisab us par copy hoga. Baaki device par ye code ek baar daalna padega. Shuru karein?')) return;
+  moving = true;
+  $('fbStatus').textContent = '⏳ Hisab copy ho raha hai, app band mat karo...';
+  try{
     await pullAll(true);
-    toast('✅ Sync set ho gaya!');
-  } else {
-    $('fbStatus').textContent = '❌ Connect nahi hua — URL galat hai ya Database rules me read/write allow nahi. URL ".firebaseio.com" ya ".firebasedatabase.app" wala hona chahiye.';
-  }
+    if(getPending().length || getPendDel().length || metaDirty) throw 0;
+    while(pulling) await new Promise(r => setTimeout(r, 200));
+    pulling = true;
+    const r = await fetch(shopUrl(fbCode) + '.json', {cache:'no-store'}); if(!r.ok) throw 0;
+    const all = (await r.json()) || {};
+    const code = newPrivateCode(), to = shopUrl(code);
+    const w = await fetch(to + '.json', {method:'PUT', body: JSON.stringify({...all, private: true})}); if(!w.ok) throw 0;
+    const v = await fetch(to + '.json', {cache:'no-store'}); if(!v.ok) throw 0;
+    const got = (await v.json()) || {}, size = x => Object.keys(x || {}).length;
+    if(got.private !== true || size(got.entries) !== size(all.entries) || size(got.backups) !== size(all.backups)) throw 0;
+    fbCode = code; localStorage.setItem('fpt:fbcode', code); paintSync();
+    showCode();
+    toast('✅ Private code ban gaya — ab baaki device par daalo');
+  }catch(e){
+    paintSync();
+    toast('❌ Nahi hua. Purana sync waise hi chalu hai. Internet dekh kar dobara karo.');
+  }finally{ moving = false; pulling = false; }
+}
+function showCode(){
+  const o = $('fbCodeOut'); o.value = fbCode; o.style.display = ''; o.focus(); o.select();
+  if(navigator.clipboard) navigator.clipboard.writeText(fbCode).then(() => toast('📋 Code copy ho gaya'), () => {});
+}
+function showPrivateCode(){ if(isPrivateCode(fbCode) && askPin('Private code dekhna hai')) showCode(); }
+async function saveFb(){
+  const c = $('sFbCode').value.trim().toLowerCase();
+  if(!isPrivateCode(c)){ toast('Code poora nahi hai — ' + PRIVATE_LEN + ' akshar ka hota hai'); return; }
+  if(c === fbCode){ $('sFbCode').value = ''; toast('✅ Ye device pehle se juda hai'); return; }
+  if(moving) return;
+  $('fbStatus').textContent = '⏳ Code check ho raha hai...';
+  let ok = false, net = true;
+  try{ const r = await fetch(shopUrl(c) + '/private.json', {cache:'no-store'}); ok = r.ok && (await r.json()) === true; }catch(e){ net = false; }
+  if(!ok){ paintSync(); toast(net ? '❌ Code galat hai — dobara copy karke daalo' : '❌ Internet check karo'); return; }
+  while(pulling) await new Promise(r => setTimeout(r, 200));
+  useCode(c); $('sFbCode').value = '';
+  await pullAll(true);
+  toast('✅ Device jud gaya — hisab sync ho gaya');
 }
 function startAutoSync(){
-  setInterval(()=>{ if(fbBase()) pullAll(true); }, 8000);
-  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden && fbBase()) pullAll(true); });
+  setInterval(()=>{ if(fbBase() && !moving) pullAll(true); }, 8000);
+  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden && fbBase() && !moving) pullAll(true); });
 }
 async function manualSync(){
   if(!fbBase()){
-    toast('Settings me Firebase URL + shop code daalo, phir sync chalega');
+    toast('Settings me private code daalo, phir sync chalega');
     go('set', document.querySelector('nav button[data-pg="set"]'));
     return;
   }
