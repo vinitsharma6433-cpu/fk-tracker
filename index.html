@@ -318,7 +318,7 @@
   <div class="brand">
     <div class="ball"></div>
     <div>
-      <h1>FK Profit Tracker <span style="font-size:.6rem;background:var(--seam);padding:2px 6px;border-radius:6px;vertical-align:middle">v41</span></h1>
+      <h1>FK Profit Tracker <span style="font-size:.6rem;background:var(--seam);padding:2px 6px;border-radius:6px;vertical-align:middle">v42</span></h1>
       <div class="sub">M/s Nav Durga Sports · DASH X</div>
     </div>
     <button class="sync-btn" id="lockBtn" style="display:none;margin-left:auto;margin-right:6px" onclick="toggleLock()">🔒 Locked</button>
@@ -450,8 +450,8 @@
   <section class="page" id="pg-set">
     <div class="card" style="background:var(--ink);border-color:var(--ink)">
       <h2 style="color:#fff">📌 App Version</h2>
-      <p style="color:#7ee2ae;font-size:1.6rem;font-weight:900;margin:6px 0">v41 · Private sync code</p>
-      <p class="hint" style="color:#9aa3ad">Agar yahan <b style="color:#7ee2ae">v41</b> dikh raha hai to ye NAYI app hai ✅<br>Ab app KHUD dekhti hai — nayi aane pe hara button dikha degi, ek tap me aa jayegi.<br>Purani me ye box hoga hi nahi.</p>
+      <p style="color:#7ee2ae;font-size:1.6rem;font-weight:900;margin:6px 0">v42 · Private sync code</p>
+      <p class="hint" style="color:#9aa3ad">Agar yahan <b style="color:#7ee2ae">v42</b> dikh raha hai to ye NAYI app hai ✅<br>Ab app KHUD dekhti hai — nayi aane pe hara button dikha degi, ek tap me aa jayegi.<br>Purani me ye box hoga hi nahi.</p>
       <button class="btn" style="background:rgba(255,255,255,.15);color:#fff;margin-top:10px" onclick="forceUpdate()">🔄 Nayi app laao (cache saaf karo)</button>
     </div>
     <div class="card">
@@ -1290,7 +1290,7 @@ async function lblAddAll(){
 }
 
 /* ================= auto update check ================= */
-const APP_VERSION = 41;   // har nayi file me ye badhta hai
+const APP_VERSION = 42;   // har nayi file me ye badhta hai
 async function checkForUpdate(){
   try{
     // apni hi file dobara laao (cache se nahi, taaza)
@@ -1375,14 +1375,14 @@ let metaDirty = false;
 let pulling = false;
 async function flushPending(b){
   const p = getPending(); if(!p.length) return;
-  const left = [];
+  // har entry pahunchte hi list se hatti hai — app beech me band ho to bachi hui se aage chalega, shuru se nahi
+  const done = id => setPending(getPending().filter(x => x !== id));
   for(const id of p){
     const e = entries.find(x => String(x.id) === id);
-    if(!e) continue;                                   // delete ho chuki
-    try{ const r = await fetch(b + '/entries/' + e.id + '.json', {method:'PUT', body: JSON.stringify(e)}); if(!r.ok) left.push(id); }
-    catch(err){ left.push(id); }
+    if(!e){ done(id); continue; }                      // delete ho chuki
+    try{ const r = await fetch(b + '/entries/' + e.id + '.json', {method:'PUT', body: JSON.stringify(e)}); if(r.ok) done(id); }
+    catch(err){}
   }
-  setPending(left);
 }
 let resetAt = 0; try{ resetAt = parseInt(localStorage.getItem('fpt:resetat')) || 0; }catch(e){}
 async function pushMeta(){
@@ -1521,8 +1521,7 @@ function paintSync(){
 function useCode(code){
   fbCode = code;
   localStorage.setItem('fpt:fbcode', code);
-  // is device ki har entry nayi jagah bhi pahunche; jo wahan delete ho chuki hai wo pullCore khud chhod dega
-  const p = getPending(); entries.forEach(e => { if(p.indexOf(String(e.id)) < 0) p.push(String(e.id)); }); setPending(p);
+  // jo entry nayi jagah par nahi hai use pullCore khud chadha deta hai — sab dobara bhejna zaroori nahi
   paintSync();
 }
 // Poora purana hisab (backup samet) naye private code par copy karta hai. Purana data mitata nahi.
